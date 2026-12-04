@@ -154,6 +154,10 @@ function render_placard_html(string $clientDisplay, array $order, int $palletNum
             text-align: center;
             margin-top: 28px;
         }
+        .pallet-line td.blank {
+            width: 70mm;
+            border-bottom: 4px solid #000;
+        }
     </style>
     <table class="placard-outer">
         <tr>
@@ -167,7 +171,14 @@ function render_placard_html(string $clientDisplay, array $order, int $palletNum
                 <div class="meta-line">CARRIER: {$carrier}</div>
                 <div class="meta-line">DATE TO SHIP: {$dateShip}</div>
 
-                <div class="pallet-line">Pallet {$palletNum} of {$palletTotal}</div>
+                <table class="pallet-line" align="center">
+                    <tr>
+                        <td>Pallet&nbsp;</td>
+                        <td class="blank">&nbsp;</td>
+                        <td>&nbsp;of&nbsp;</td>
+                        <td class="blank">&nbsp;</td>
+                    </tr>
+                </table>
             </td>
         </tr>
     </table>
