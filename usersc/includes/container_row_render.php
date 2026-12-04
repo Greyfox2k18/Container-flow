@@ -43,7 +43,7 @@ function renderContainerDesktopRow($container) {
         <td><?php echo isset($container->creator_fname) ? htmlspecialchars($container->creator_fname . ' ' . $container->creator_lname) : '-'; ?></td>
         <td><?php echo date('M d, Y', strtotime($container->created_at)); ?></td>
         <td class="actions-cell">
-            <button type="button" class="btn btn-primary btn-xs btn-icon next-status-btn"
+            <button type="button" class="btn btn-success btn-xs btn-icon next-status-btn"
                     data-container-id="<?php echo $container->id; ?>"
                     data-current-status="<?php echo $container->status; ?>"
                     title="Next Status">
@@ -52,11 +52,8 @@ function renderContainerDesktopRow($container) {
             <a href="container_view.php?id=<?php echo $container->id; ?>" class="btn btn-info btn-xs btn-icon" title="View">
                 <i class="fa fa-eye"></i>
             </a>
-            <a href="container_edit.php?id=<?php echo $container->id; ?>" class="btn btn-warning btn-xs btn-icon" title="Edit">
+            <a href="container_edit.php?id=<?php echo $container->id; ?>" class="btn btn-xs btn-icon" style="background:#6b7280;color:#fff;border-color:#6b7280;" title="Edit">
                 <i class="fa fa-edit"></i>
-            </a>
-            <a href="container_download.php?id=<?php echo $container->id; ?>" class="btn btn-success btn-xs btn-icon" title="Download">
-                <i class="fa fa-download"></i>
             </a>
         </td>
     </tr>

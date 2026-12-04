@@ -86,7 +86,7 @@ if (Input::exists()) {
                     logContainerActivity($container_id, $user_id, 'created', "Created {$type} container");
                     
                     $success = 'Container created successfully!';
-                    Redirect::to('container_edit.php?id=' . $container_id);
+                    Redirect::to('container_view.php?id=' . $container_id);
                 } else {
                     $errors[] = 'Failed to create container. Error: ' . $db->errorString();
                 }
