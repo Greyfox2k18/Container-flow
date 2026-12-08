@@ -228,3 +228,10 @@ Replaces the fixed-format reports with saved reports built from blocks. Stages 1
 - `getUserWarehouseIds()` returns just the active warehouse when one is set; `getUserTaggedWarehouseIds()` is the user's full tag list
 - `account.php` override: collapsed account settings, My Containers list, and an Active warehouse picker (only shown to users tagged for 2+ warehouses)
 - `container_create.php`: shows the active warehouse and filters the client list to that warehouse's clients
+
+## Download all photos as ZIP (usersc/container_photos_zip.php, usersc/container_view.php)
+- `container_photos_zip.php?id=X` streams every photo on a container as one ZIP: `Container_<number>/<Photo type label>/NN_<original name>`
+- Access mirrors the container page: signed in; warehouse-tagged users limited to their tagged warehouses; client portal users only their own client's containers
+- File paths are checked to sit inside `usersc/uploads/`; photos whose files are missing are listed in `MISSING_FILES.txt` inside the ZIP
+- Logs `photos_zip_downloaded` to `container_activity_log`; needs the PHP `zip` extension
+- `container_view.php` Actions menu: "Download All Photos (ZIP)" button, shown only when the container has photos

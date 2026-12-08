@@ -65,3 +65,7 @@ usersc/logs/
 # Delivery zips handed to Dan (not source)
 *.zip
 usersc/vericode_secret.php
+
+# Container Flow customisations we want tracked
+!/index.php
+!usersc/includes/user_manager_columns.php
