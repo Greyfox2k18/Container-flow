@@ -86,7 +86,7 @@ if (Input::exists()) {
                     logContainerActivity($container_id, $user_id, 'created', "Created {$type} container");
                     
                     $success = 'Container created successfully!';
-                    Redirect::to('container_view.php?id=' . $container_id);
+                    Redirect::to('container_edit.php?id=' . $container_id);
                 } else {
                     $errors[] = 'Failed to create container. Error: ' . $db->errorString();
                 }
@@ -101,6 +101,17 @@ if (Input::exists()) {
 
 $customers = getCustomersForUser($user_id); // global clients + clients assigned to this user's warehouse(s)
 $warehouses = getWarehousesForUser($user_id);
+
+// Active-warehouse banner + per-client warehouse map (for the client filter below)
+$cf_tagged_ids = getUserTaggedWarehouseIds((int) $user_id);
+$cf_active_id  = getActiveWarehouseId((int) $user_id);
+$cf_active_wh  = $cf_active_id ? getWarehouseById($cf_active_id) : null;
+$cf_client_wh  = []; // customer_id => [warehouse ids]; no entry = global client
+try {
+    foreach (DB::getInstance()->query("SELECT customer_id, warehouse_id FROM customer_warehouses")->results() ?: [] as $r) {
+        $cf_client_wh[(int) $r->customer_id][] = (int) $r->warehouse_id;
+    }
+} catch (\Throwable $e) {}
 ?>
 
 <div id="page-wrapper">
@@ -110,6 +121,19 @@ $warehouses = getWarehousesForUser($user_id);
                 <h1 class="page-header">Create <?php echo ucfirst($type); ?> Container</h1>
             </div>
         </div>
+
+        <?php if ($cf_active_wh): ?>
+        <div class="alert alert-info" style="margin-bottom:15px;">
+            <i class="fa fa-building-o"></i> Creating in <strong><?php echo htmlspecialchars($cf_active_wh->name); ?></strong>
+            &mdash; showing that warehouse's clients.
+            <a href="<?php echo $us_url_root; ?>users/account.php">Change active warehouse</a>
+        </div>
+        <?php elseif (count($cf_tagged_ids) > 1): ?>
+        <div class="alert alert-info" style="margin-bottom:15px;">
+            <i class="fa fa-building-o"></i> Pick a warehouse below to see its clients, or
+            <a href="<?php echo $us_url_root; ?>users/account.php">set an active warehouse</a>.
+        </div>
+        <?php endif; ?>
 
         <?php if (!empty($errors)): ?>
         <div class="alert alert-danger">
@@ -152,7 +176,7 @@ $warehouses = getWarehousesForUser($user_id);
                                 <select class="form-control" id="customer_id" name="customer_id">
                                     <option value="">-- No client selected --</option>
                                     <?php foreach ($customers as $c): ?>
-                                    <option value="<?php echo $c->id; ?>" <?php echo Input::get('customer_id') == $c->id ? 'selected' : ''; ?>>
+                                    <option value="<?php echo $c->id; ?>" data-wh="<?php echo htmlspecialchars(implode(',', $cf_client_wh[(int) $c->id] ?? [])); ?>" <?php echo Input::get('customer_id') == $c->id ? 'selected' : ''; ?>>
                                         <?php echo htmlspecialchars($c->name); ?>
                                     </option>
                                     <?php endforeach; ?>
@@ -347,5 +371,33 @@ $warehouses = getWarehousesForUser($user_id);
     }
 }
 </style>
+
+<script>
+// Show only the clients that belong to the chosen warehouse (plus clients not
+// tied to any warehouse). No warehouse chosen = show every client the user can use.
+(function () {
+    var wh = document.getElementById('warehouse_id');
+    var cu = document.getElementById('customer_id');
+    if (!wh || !cu) return;
+    var all = Array.prototype.slice.call(cu.options).map(function (o) {
+        return { value: o.value, text: o.text, wh: o.getAttribute('data-wh') || '' };
+    });
+    function apply() {
+        var chosen = wh.value, keep = cu.value;
+        cu.innerHTML = '';
+        all.forEach(function (c) {
+            var ids = c.wh ? c.wh.split(',') : [];
+            if (c.value !== '' && chosen && ids.length && ids.indexOf(chosen) === -1) return;
+            var o = document.createElement('option');
+            o.value = c.value; o.text = c.text;
+            if (c.wh) o.setAttribute('data-wh', c.wh);
+            if (c.value === keep) o.selected = true;
+            cu.appendChild(o);
+        });
+    }
+    wh.addEventListener('change', apply);
+    apply();
+})();
+</script>
 
 <?php require_once $abs_us_root.$us_url_root.'users/includes/html_footer.php'; ?>

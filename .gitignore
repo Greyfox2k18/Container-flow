@@ -64,3 +64,4 @@ usersc/logs/
 
 # Delivery zips handed to Dan (not source)
 *.zip
+usersc/vericode_secret.php

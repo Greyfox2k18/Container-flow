@@ -222,3 +222,9 @@ Replaces the fixed-format reports with saved reports built from blocks. Stages 1
 - `container_edit.php` was never uploaded this session — warehouse picker, identifier validation, and missing-photos alert are NOT wired into it if it's a separate page from the Pro dashboard modal
 - Missing-photos alert action was requested for `container_view.php`'s existing Actions button — not yet done, file not uploaded
 - Daily digest (`cron/daily_digest.php`) and the reports page still show all warehouses to all supervisors — not scoped to warehouse tags
+
+## Active warehouse (usersc/account.php, usersc/includes/container_functions.php, usersc/container_create.php)
+- New `user_active_warehouse` table (active_warehouse_migration.sql) — one row per user
+- `getUserWarehouseIds()` returns just the active warehouse when one is set; `getUserTaggedWarehouseIds()` is the user's full tag list
+- `account.php` override: collapsed account settings, My Containers list, and an Active warehouse picker (only shown to users tagged for 2+ warehouses)
+- `container_create.php`: shows the active warehouse and filters the client list to that warehouse's clients

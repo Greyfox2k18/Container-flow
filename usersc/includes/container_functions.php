@@ -934,11 +934,11 @@ function getAllUserSpiceTags() {
 }
 
 /**
- * Warehouse ids (our warehouses.id, not the raw UserSpice tag id) the
- * given user has access to. Empty array means "no warehouse tags" —
- * callers treat that as unrestricted, see filterContainersByWarehouseAccess().
+ * Every warehouse id (our warehouses.id, not the raw UserSpice tag id) the
+ * user is TAGGED for, ignoring any "active warehouse" choice. Use this when
+ * you need what they're allowed to pick from (account page, user manager).
  */
-function getUserWarehouseIds($user_id) {
+function getUserTaggedWarehouseIds($user_id) {
     static $cache = [];
     if (isset($cache[$user_id])) return $cache[$user_id];
 
@@ -955,6 +955,46 @@ function getUserWarehouseIds($user_id) {
 
     $cache[$user_id] = $ids;
     return $ids;
+}
+
+/**
+ * The warehouse a multi-warehouse user has chosen to work in, or null for
+ * "all my warehouses". Only honoured while it's still one they're tagged for.
+ */
+function getActiveWarehouseId($user_id) {
+    $tagged = getUserTaggedWarehouseIds($user_id);
+    if (count($tagged) < 2) return null; // nothing to choose between
+    try {
+        $row = DB::getInstance()->query("SELECT warehouse_id FROM user_active_warehouse WHERE user_id = ?", [$user_id])->first();
+    } catch (\Throwable $e) {
+        return null; // migration not run yet
+    }
+    if ($row && in_array((int) $row->warehouse_id, $tagged, true)) {
+        return (int) $row->warehouse_id;
+    }
+    return null;
+}
+
+/** Save the user's active warehouse. Pass null/0 for "all my warehouses". */
+function setActiveWarehouse($user_id, $warehouse_id) {
+    $db = DB::getInstance();
+    $warehouse_id = (int) $warehouse_id;
+    $db->query("DELETE FROM user_active_warehouse WHERE user_id = ?", [$user_id]);
+    if ($warehouse_id > 0 && in_array($warehouse_id, getUserTaggedWarehouseIds($user_id), true)) {
+        $db->query("INSERT INTO user_active_warehouse (user_id, warehouse_id) VALUES (?, ?)", [$user_id, $warehouse_id]);
+    }
+}
+
+/**
+ * Warehouse ids that SCOPE what this user sees (dashboards, lists, pickers):
+ * their active warehouse if they chose one, otherwise every warehouse they're
+ * tagged for. Empty array means "no warehouse tags" — callers treat that as
+ * unrestricted, see filterContainersByWarehouseAccess().
+ */
+function getUserWarehouseIds($user_id) {
+    $active = getActiveWarehouseId($user_id);
+    if ($active !== null) return [$active];
+    return getUserTaggedWarehouseIds($user_id);
 }
 
 /**
