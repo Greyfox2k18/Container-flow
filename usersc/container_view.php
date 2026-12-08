@@ -225,13 +225,10 @@ $csrf = Token::generate();
                                 </button>
                             </div>
 
-                            <div id="uploadProgress" class="progress" style="display:none;">
-                                <div class="progress-bar progress-bar-striped active" role="progressbar" 
-                                     style="width: 0%">0%</div>
-                            </div>
-
                             <div id="uploadMessages"></div>
                         </form>
+                        <!-- Photos saved on this device and waiting to upload (retries automatically) -->
+                        <div id="uploadQueue"></div>
                     </div>
                 </div>
 
@@ -415,24 +412,24 @@ $csrf = Token::generate();
         </button>
     </div>
     <div class="actions-offcanvas-body">
-        <a href="container_download.php?id=<?php echo $container->id; ?>" class="btn btn-success btn-block btn-lg">
+        <a href="container_download.php?id=<?php echo $container->id; ?>" class="action-link">
             <i class="fa fa-download"></i> Download Report
         </a>
         <?php if (!empty($photos)): ?>
-        <a href="container_photos_zip.php?id=<?php echo $container->id; ?>" class="btn btn-default btn-block btn-lg">
+        <a href="container_photos_zip.php?id=<?php echo $container->id; ?>" class="action-link">
             <i class="fa fa-file-archive-o"></i> Download All Photos (ZIP)
         </a>
         <?php endif; ?>
-        <a href="container_edit.php?id=<?php echo $container->id; ?>" class="btn btn-warning btn-block btn-lg">
+        <a href="container_edit.php?id=<?php echo $container->id; ?>" class="action-link">
             <i class="fa fa-edit"></i> Edit Container
         </a>
         <?php if ($scan_enabled_for_customer): ?>
-        <a href="sku_scan.php?container_id=<?php echo $container->id; ?>" class="btn btn-info btn-block btn-lg">
+        <a href="sku_scan.php?container_id=<?php echo $container->id; ?>" class="action-link">
             <i class="fa fa-barcode"></i> Scan SKU Lots
         </a>
         <?php endif; ?>
         <?php if ($is_supervisor): ?>
-        <a href="container_email.php?id=<?php echo $container->id; ?>" class="btn btn-primary btn-block btn-lg">
+        <a href="container_email.php?id=<?php echo $container->id; ?>" class="action-link">
             <i class="fa fa-envelope"></i> Send Email
         </a>
         <?php endif; ?>
@@ -750,6 +747,40 @@ html, body {
     gap: 12px;
 }
 
+/* Container Actions menu: one calm, uniform style (no per-button colours) */
+#actionsOffcanvas .action-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 16px;
+    background: #fff;
+    border: 1px solid #d9dde3;
+    border-radius: 8px;
+    color: #1f2937;
+    font-size: 15px;
+    font-weight: 500;
+    text-align: left;
+    text-decoration: none;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+#actionsOffcanvas .action-link i {
+    width: 20px;
+    text-align: center;
+    font-size: 16px;
+    color: #6b7280;
+}
+#actionsOffcanvas .action-link:hover,
+#actionsOffcanvas .action-link:focus {
+    background: #f4f6f8;
+    border-color: #b6bcc6;
+    color: #111827;
+    text-decoration: none;
+}
+#actionsOffcanvas .action-link:hover i,
+#actionsOffcanvas .action-link:focus i {
+    color: #374151;
+}
+
 .actions-backdrop {
     position: fixed;
     top: 0;
@@ -783,6 +814,9 @@ html, body {
 }
 </style>
 
+<script>window.CF_QUEUE_PAGE = true;</script>
+<script src="<?php echo $us_url_root; ?>usersc/js/cf_upload_queue.js?v=<?php echo @filemtime($abs_us_root.$us_url_root.'usersc/js/cf_upload_queue.js'); ?>"></script>
+
 <script>
 $(document).ready(function() {
     // ===== Photo picker: collect photos from both buttons into one list =====
@@ -810,77 +844,52 @@ $(document).ready(function() {
         renderPicked();
     });
 
-    // Photo upload via AJAX
+    // ===== Photo upload: saved on the phone, then uploaded with automatic retry =====
+    var containerIdForQueue = <?php echo (int) $container->id; ?>;
+    CFUploadQueue.init({
+        uploadUrl: '<?php echo $us_url_root; ?>usersc/ajax/upload_photos.php',
+        getCsrf: function() { return '<?php echo $csrf; ?>'; },
+        viewUrl: '<?php echo $us_url_root; ?>usersc/container_view.php?id=',
+        loginUrl: '<?php echo $us_url_root; ?>users/login.php',
+        onDrained: function() {
+            $('#uploadMessages').html('<div class="alert alert-success">All photos uploaded.</div>');
+            setTimeout(function() { location.reload(); }, 1200);
+        }
+    });
+    CFUploadQueue.mountPanel(document.getElementById('uploadQueue'), { containerId: containerIdForQueue });
+
     $('#photoUploadForm').on('submit', function(e) {
         e.preventDefault();
-        
+
         if (!pickedFiles.length) {
             $('#uploadMessages').html('<div class="alert alert-danger">Please take or choose at least one photo.</div>');
             return;
         }
-        var formData = new FormData(this);
-        formData.delete('photo_files[]');
-        pickedFiles.forEach(function(f) { formData.append('photo_files[]', f, f.name); });
-        var uploadUrl = '<?php echo $us_url_root; ?>usersc/ajax/upload_photos.php';
-        
-        $('#uploadProgress').show();
+        var typeKey = $('#photo_type').val();
+        var typeLabel = $('#photo_type option:selected').text();
+        var desc = $('#photo_description').val();
+        var entries = pickedFiles.map(function(f) {
+            return {
+                file: f,
+                container_id: containerIdForQueue,
+                container_label: <?php echo json_encode($container->container_number); ?>,
+                photo_type: typeKey,
+                photo_type_label: typeLabel,
+                description: desc
+            };
+        });
+        var n = entries.length;
         $('#uploadMessages').html('');
-        
-        $.ajax({
-            url: uploadUrl,
-            type: 'POST',
-            data: formData,
-            dataType: 'json',
-            processData: false,
-            contentType: false,
-            xhr: function() {
-                var xhr = new window.XMLHttpRequest();
-                xhr.upload.addEventListener("progress", function(evt) {
-                    if (evt.lengthComputable) {
-                        var percentComplete = (evt.loaded / evt.total) * 100;
-                        $('#uploadProgress .progress-bar').css('width', percentComplete + '%').text(Math.round(percentComplete) + '%');
-                    }
-                }, false);
-                return xhr;
-            },
-            success: function(response) {
-                if (response && response.success) {
-                    $('#uploadMessages').html('<div class="alert alert-success">' + response.message + '</div>');
-                    setTimeout(function() {
-                        location.reload();
-                    }, 1500);
-                } else {
-                    var errorMsg = (response && response.message) ? response.message : 'Upload failed';
-                    $('#uploadMessages').html('<div class="alert alert-danger">' + errorMsg + '</div>');
-                }
-                $('#uploadProgress').hide();
-            },
-            error: function(xhr, status, error) {
-                var errorMsg = 'Upload failed. ';
-                
-                if (xhr.status === 404) {
-                    errorMsg += 'Upload script not found (404). Check that usersc/ajax/upload_photos.php exists.';
-                } else if (xhr.status === 403) {
-                    errorMsg += 'Permission denied (403). Check file permissions.';
-                } else if (xhr.status === 500) {
-                    errorMsg += 'Server error (500). Check PHP error logs.';
-                } else if (xhr.responseText) {
-                    try {
-                        var resp = JSON.parse(xhr.responseText);
-                        errorMsg += resp.message || error;
-                    } catch(e) {
-                        errorMsg += 'Server error: ' + xhr.responseText.substring(0, 200);
-                    }
-                } else {
-                    errorMsg += error + ' (Status: ' + xhr.status + ')';
-                }
-                
-                $('#uploadMessages').html('<div class="alert alert-danger">' + errorMsg + '</div>');
-                $('#uploadProgress').hide();
-            }
+        // Clear the picker straight away: the photos now live in the queue below.
+        pickedFiles = [];
+        renderPicked();
+        $('#photo_description').val('');
+        CFUploadQueue.add(entries).then(function() {
+            $('#uploadMessages').html('<div class="alert alert-info">' + n + ' photo' + (n === 1 ? '' : 's') +
+                ' saved and uploading. If the connection drops, they will keep retrying.</div>');
         });
     });
-    
+
     // Delete photo
     $(document).on('click', '.delete-photo', function() {
         if (!confirm('Are you sure you want to delete this photo?')) {
@@ -982,6 +991,11 @@ $(document).ready(function() {
     
     $('#nextStatusBtn').on('click', function() {
         var $btn = $(this);
+        var waiting = CFUploadQueue.pendingCount(containerIdForQueue);
+        if (waiting > 0 && !confirm(waiting + ' photo' + (waiting === 1 ? ' has' : 's have') +
+                ' not finished uploading yet. Continue anyway? They will still upload, but will be missing from the container until then.')) {
+            return;
+        }
         $btn.prop('disabled', true);
         
         callNextStatus(false)

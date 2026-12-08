@@ -235,3 +235,10 @@ Replaces the fixed-format reports with saved reports built from blocks. Stages 1
 - File paths are checked to sit inside `usersc/uploads/`; photos whose files are missing are listed in `MISSING_FILES.txt` inside the ZIP
 - Logs `photos_zip_downloaded` to `container_activity_log`; needs the PHP `zip` extension
 - `container_view.php` Actions menu: "Download All Photos (ZIP)" button, shown only when the container has photos
+
+## Upload queue and installable app
+- Photo uploads now go through an on-phone queue (usersc/js/cf_upload_queue.js): saved in IndexedDB, uploaded one at a time, retried with backoff, resumed on reconnect or reload. Large photos are shrunk to 2000px before upload.
+- ajax/upload_photos.php accepts client_upload_id so a retry after a lost reply cannot duplicate a photo (needs usersc/includes/upload_queue_migration.sql; works without it, just without duplicate protection). JSON now includes code auth or csrf.
+- container_view.php: queue panel under the upload form; Mark Completed warns if photos are still waiting.
+- App install: usersc/pwa/manifest.php, sw.php (offline page only, never caches pages), offline.html, icons. usersc/includes/pwa_head.php must be required from head_tags.php (that file is not in git).
+- usersc/js/cf_queue_badge.js shows a waiting-photos bar on pages other than container_view.

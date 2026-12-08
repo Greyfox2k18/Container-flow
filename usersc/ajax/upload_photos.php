@@ -20,7 +20,7 @@ $is_ajax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) &&
 
 if ($is_ajax) header('Content-Type: application/json');
 
-function upload_respond($success, $message, $container_id = null, $uploaded = 0, $reward_info = false, $points_earned = 0) {
+function upload_respond($success, $message, $container_id = null, $uploaded = 0, $reward_info = false, $points_earned = 0, $code = null) {
     global $is_ajax, $us_url_root;
     if ($is_ajax) {
         echo json_encode([
@@ -30,6 +30,7 @@ function upload_respond($success, $message, $container_id = null, $uploaded = 0,
             'points_earned' => $points_earned,
             'reward_earned' => $reward_info ? true : false,
             'reward_info'   => $reward_info ?: null,
+            'code'          => $code,   // 'auth' | 'csrf' | null — lets the offline queue tell "sign in again" from "bad photo"
         ]);
     } else {
         $type   = $success ? 'success' : 'error';
@@ -39,13 +40,19 @@ function upload_respond($success, $message, $container_id = null, $uploaded = 0,
     exit;
 }
 
-if (!$user->isLoggedIn()) upload_respond(false, 'Not authenticated');
+if (!$user->isLoggedIn()) upload_respond(false, 'Not authenticated', null, 0, false, 0, 'auth');
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') upload_respond(false, 'Invalid request method');
-if (!Token::check(Input::get('csrf'))) upload_respond(false, 'Invalid CSRF token — please refresh and try again');
+if (!Token::check(Input::get('csrf'))) upload_respond(false, 'Invalid CSRF token — please refresh and try again', null, 0, false, 0, 'csrf');
 
 $container_id      = Input::get('container_id');
 $photo_type        = Input::get('photo_type');
 $photo_description = Input::get('photo_description');
+
+// Upload queue: each queued photo has a unique id. If a connection drops AFTER the
+// server saved the photo but BEFORE the phone got the reply, the phone retries with
+// the same id and we answer "already done" instead of saving a duplicate.
+$client_upload_id = preg_replace('/[^A-Za-z0-9-]/', '', (string) Input::get('client_upload_id'));
+if (strlen($client_upload_id) < 8 || strlen($client_upload_id) > 64) $client_upload_id = '';
 
 if (!$container_id || !$photo_type) upload_respond(false, 'Missing required fields', $container_id);
 
@@ -62,6 +69,18 @@ if (!isset($allowed_types[$photo_type])) {
 
 if (!isset($_FILES['photo_files']) || empty($_FILES['photo_files']['name'][0])) {
     upload_respond(false, 'No files uploaded', $container_id);
+}
+
+$db = DB::getInstance();
+$dedupe_ok = false;   // stays false (feature off) until container_photo_uploads exists
+if ($client_upload_id !== '') {
+    try {
+        $prev = $db->query("SELECT photo_id FROM container_photo_uploads WHERE client_upload_id = ?", [$client_upload_id]);
+        if (!$prev->error()) {
+            $dedupe_ok = true;
+            if ($prev->count() > 0) upload_respond(true, 'Photo was already uploaded', $container_id, 0);
+        }
+    } catch (\Throwable $e) { /* table missing: carry on without duplicate protection */ }
 }
 
 $uploaded_count = 0;
@@ -160,7 +179,21 @@ foreach ($_FILES['photo_files']['name'] as $key => $filename) {
             'uploaded_by'  => $user_id,
             'compressed_at' => date('Y-m-d H:i:s'),
         ]);
-        if ($insert) { $uploaded_count++; }
+        if ($insert) {
+            $uploaded_count++;
+            if ($dedupe_ok && $uploaded_count === 1) {
+                try {
+                    $db->insert('container_photo_uploads', [
+                        'client_upload_id' => $client_upload_id,
+                        'container_id'     => $container_id,
+                        'photo_id'         => $db->lastId(),
+                    ]);
+                    if (mt_rand(1, 50) === 1) {   // housekeeping: ids older than 30 days are never retried
+                        $db->query("DELETE FROM container_photo_uploads WHERE created_at < (NOW() - INTERVAL 30 DAY)");
+                    }
+                } catch (\Throwable $e) { /* never block an upload over bookkeeping */ }
+            }
+        }
         else { $errors[] = "DB insert failed for {$filename}"; unlink($file_path); }
     } else {
         $err   = error_get_last();
