@@ -192,11 +192,23 @@ $csrf = Token::generate();
                             </div>
 
                             <div class="form-group">
-                                <label for="photo_files">Select Photos *</label>
-                                <input type="file" class="form-control-file" id="photo_files" 
-                                       name="photo_files[]" accept="image/*" multiple required>
+                                <label>Photos *</label>
+                                <div class="photo-pick-btns">
+                                    <label class="btn btn-success btn-lg photo-pick-btn photo-cam-btn" for="photoCamInput">
+                                        <i class="fa fa-camera"></i> Take Photo
+                                    </label>
+                                    <label class="btn btn-info btn-lg photo-pick-btn" for="photoLibInput">
+                                        <i class="fa fa-picture-o"></i> <span class="pp-lbl-touch">Choose from Library</span><span class="pp-lbl-desk">Choose Photos</span>
+                                    </label>
+                                </div>
+                                <!-- No name= on these: the chosen files are collected in JS and
+                                     appended to the upload, so photos from several taps accumulate. -->
+                                <input type="file" id="photoCamInput" class="photo-pick-input" accept="image/*" capture="environment">
+                                <input type="file" id="photoLibInput" class="photo-pick-input" accept="image/*" multiple>
+                                <div id="photoPickSummary" class="text-muted" style="margin-top:8px;font-size:13px;">No photos selected</div>
+                                <div id="photoPickGrid" class="photo-pick-grid"></div>
                                 <small class="form-text text-muted">
-                                    You can select multiple photos. Max 40MB per file. Formats: JPG, PNG, GIF
+                                    Take several photos in a row or pick from your library &mdash; they all upload together. Max 40MB per file.
                                 </small>
                             </div>
 
@@ -406,6 +418,11 @@ $csrf = Token::generate();
         <a href="container_download.php?id=<?php echo $container->id; ?>" class="btn btn-success btn-block btn-lg">
             <i class="fa fa-download"></i> Download Report
         </a>
+        <?php if (!empty($photos)): ?>
+        <a href="container_photos_zip.php?id=<?php echo $container->id; ?>" class="btn btn-default btn-block btn-lg">
+            <i class="fa fa-file-archive-o"></i> Download All Photos (ZIP)
+        </a>
+        <?php endif; ?>
         <a href="container_edit.php?id=<?php echo $container->id; ?>" class="btn btn-warning btn-block btn-lg">
             <i class="fa fa-edit"></i> Edit Container
         </a>
@@ -457,6 +474,23 @@ html, body {
     overflow-x: hidden;
     max-width: 100%;
 }
+
+/* Photo picker (Take Photo / Choose from Library) */
+.photo-pick-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.photo-pick-btn { flex: 1 1 160px; margin: 0; }
+.photo-pick-input { display: none; }
+/* Camera button and "Library" wording only on touch devices (phones/tablets);
+   on a desktop browser "capture" does nothing, so show one plain button. */
+.photo-cam-btn, .pp-lbl-touch { display: none; }
+@media (pointer: coarse) {
+    .photo-cam-btn { display: inline-block; }
+    .pp-lbl-touch { display: inline; }
+    .pp-lbl-desk { display: none; }
+}
+.photo-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 8px; margin-top: 10px; }
+.photo-pick-th { position: relative; aspect-ratio: 1; background: #f3f4f6; border-radius: 6px; overflow: hidden; }
+.photo-pick-th img { width: 100%; height: 100%; object-fit: cover; }
+.photo-pick-th .pp-x { position: absolute; top: 3px; right: 3px; background: #dc2626; color: #fff; width: 24px; height: 24px; border-radius: 12px; text-align: center; line-height: 24px; font-size: 16px; cursor: pointer; }
 
 /* ===== Bootstrap 3 component compatibility shim =====
    Some sites run a newer Bootstrap version where .panel/.label/.well
@@ -751,11 +785,42 @@ html, body {
 
 <script>
 $(document).ready(function() {
+    // ===== Photo picker: collect photos from both buttons into one list =====
+    var pickedFiles = [];
+    function renderPicked() {
+        var $grid = $('#photoPickGrid').empty();
+        var total = 0;
+        pickedFiles.forEach(function(f, i) {
+            total += f.size;
+            var $t = $('<div class="photo-pick-th"></div>');
+            $('<img>').attr('src', URL.createObjectURL(f)).appendTo($t);
+            $('<span class="pp-x">&times;</span>').on('click', function() {
+                pickedFiles.splice(i, 1);
+                renderPicked();
+            }).appendTo($t);
+            $grid.append($t);
+        });
+        $('#photoPickSummary').text(pickedFiles.length
+            ? pickedFiles.length + ' photo' + (pickedFiles.length === 1 ? '' : 's') + ' selected (' + (total / 1048576).toFixed(1) + ' MB)'
+            : 'No photos selected');
+    }
+    $('#photoCamInput, #photoLibInput').on('change', function() {
+        Array.prototype.slice.call(this.files).forEach(function(f) { pickedFiles.push(f); });
+        this.value = ''; // so the same photo / the camera can be chosen again
+        renderPicked();
+    });
+
     // Photo upload via AJAX
     $('#photoUploadForm').on('submit', function(e) {
         e.preventDefault();
         
+        if (!pickedFiles.length) {
+            $('#uploadMessages').html('<div class="alert alert-danger">Please take or choose at least one photo.</div>');
+            return;
+        }
         var formData = new FormData(this);
+        formData.delete('photo_files[]');
+        pickedFiles.forEach(function(f) { formData.append('photo_files[]', f, f.name); });
         var uploadUrl = '<?php echo $us_url_root; ?>usersc/ajax/upload_photos.php';
         
         $('#uploadProgress').show();
