@@ -166,6 +166,9 @@ const ok = (cond, msg) => { console.log((cond ? '  ok   ' : '  FAIL ') + msg); i
   // ── charts ──────────────────────────────────────────────────────────────
   await page.getByRole('tab', { name: 'Blocks' }).click();
   await page.getByRole('button', { name: '+ Chart' }).click();
+  // New charts default to the last 30 days; the fixture data is from Oct 2026, so use all time
+  // to keep this test independent of today's date.
+  await page.locator('.rb-block[data-type=chart]').last().locator('.rb-section').filter({ hasText: 'Date range' }).locator('select').first().selectOption('all_time');
   await waitPreview();
   const chartImg = () => frame().locator('img[alt^="Column chart"], img[alt^="Line chart"]');
   ok(await chartImg().count() === 1, 'column chart image in preview');

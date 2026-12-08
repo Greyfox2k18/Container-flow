@@ -203,9 +203,15 @@ $rbScheduleText = function ($r) use ($rbDow) {
         $rbPermSel = function ($name, $csv, $locked) use ($rbPerms, $h) {
           $ids = array_map('intval', explode(',', (string) $csv));
           $o = ($locked ? '' : '<input type="hidden" name="' . $name . '_present" value="1">')
-             . '<select class="form-select" name="' . $name . '[]" multiple size="4"' . $locked . '>';
-          foreach ($rbPerms as $p) $o .= '<option value="' . (int) $p->id . '"' . (in_array((int) $p->id, $ids, true) ? ' selected' : '') . '>' . $h($p->name) . ' (#' . (int) $p->id . ')</option>';
-          return $o . '</select>';
+             . '<div class="border rounded p-2" style="max-height:190px;overflow-y:auto;">';
+          if (!$rbPerms) $o .= '<span class="text-muted">No permission levels found.</span>';
+          foreach ($rbPerms as $p) {
+            $id = 'rb_' . $name . '_' . (int) $p->id;
+            $o .= '<div class="form-check"><input class="form-check-input" type="checkbox" id="' . $id . '" name="' . $name . '[]" value="' . (int) $p->id . '"'
+                . (in_array((int) $p->id, $ids, true) ? ' checked' : '') . $locked . '>'
+                . '<label class="form-check-label" for="' . $id . '">' . $h($p->name) . ' <span class="text-muted">#' . (int) $p->id . '</span></label></div>';
+          }
+          return $o . '</div>';
         };
       ?>
       <!-- ── Settings ────────────────────────────────────────────────────── -->
@@ -250,13 +256,19 @@ $rbScheduleText = function ($r) use ($rbDow) {
               <div class="col-md-3"><label class="form-label">Header colour</label><input class="form-control form-control-color" type="color" name="primary_color" value="<?= $h($rbShow('primary_color')) ?>"<?= $rbLocked('primary_color') ?>></div>
             </div>
 
-            <h6 class="mt-4">Who can use the report builder <small class="text-muted">(master accounts always can)</small></h6>
+            <h6 class="mt-4">Who can use the report builder <small class="text-muted">(master accounts always can — tick every level that should)</small></h6>
             <div class="row g-3">
-              <div class="col-md-4"><label class="form-label">Build reports &amp; send tests</label><?= $rbPermSel('build_perms', $rbSt['build_perms'], $rbLocked('can_build')) ?></div>
-              <div class="col-md-4"><label class="form-label">Send to all recipients <small class="text-muted">(none = same as build)</small></label><?= $rbPermSel('send_perms', $rbSt['send_perms'], $rbLocked('can_send')) ?></div>
-              <div class="col-md-4"><label class="form-label">Make reports that ignore data restrictions</label><?= $rbPermSel('unscope_perms', $rbSt['unscope_perms'], $rbLocked('can_unscope')) ?></div>
+              <div class="col-md-4"><label class="form-label">Create &amp; edit reports</label>
+                <small class="d-block text-muted mb-1">Open the editor, create, change, copy, pause and delete reports, send a test to themselves.</small>
+                <?= $rbPermSel('build_perms', $rbSt['build_perms'], $rbLocked('can_build')) ?></div>
+              <div class="col-md-4"><label class="form-label">Send to all recipients</label>
+                <small class="d-block text-muted mb-1">"Send now" to everyone on a report. Nothing ticked = same people as create &amp; edit.</small>
+                <?= $rbPermSel('send_perms', $rbSt['send_perms'], $rbLocked('can_send')) ?></div>
+              <div class="col-md-4"><label class="form-label">Make reports that ignore data restrictions</label>
+                <small class="d-block text-muted mb-1">Choose "No restriction — everything" for a report. Others' previews and reports stay within their own access.</small>
+                <?= $rbPermSel('unscope_perms', $rbSt['unscope_perms'], $rbLocked('can_unscope')) ?>
+                <?php if (RbReports::config()['unscope_requires']): ?><small class="d-block text-muted mt-1">An extra rule in <code>usersc/report_builder_config.php</code> also applies (Container Flow: only users with no warehouse tags).</small><?php endif; ?></div>
             </div>
-            <small class="text-muted">Ctrl/Cmd-click to pick several.</small>
 
             <div class="mt-3 d-flex gap-2">
               <button class="btn btn-success" type="submit">Save settings</button>

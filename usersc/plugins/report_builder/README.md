@@ -42,6 +42,8 @@ return [
     'can_build'  => function ($uid) { return hasPerm([2], $uid); },   // open editor, save, test-send
     'can_send'   => function ($uid) { return hasPerm([2], $uid); },   // "send now" to real recipients
     'can_unscope'=> function ($uid) { return hasPerm([2], $uid); },   // reports that ignore dataset scope
+    // Prefer leaving can_* out so the Settings page's checkboxes stay in charge, and add a rule on top:
+    // 'unscope_requires' => function ($uid) { return !userHasRegionRestriction($uid); },
     // 'builtin_datasets' => false,               // hide the built-in Users / User activity datasets
 ];
 ```

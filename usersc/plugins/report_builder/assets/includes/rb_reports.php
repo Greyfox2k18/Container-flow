@@ -16,6 +16,7 @@
  *     'can_build'     => function ($user_id) { return bool; },  // open the editor, save, test-send
  *     'can_send'      => function ($user_id) { return bool; },  // "send now" to real recipients
  *     'can_unscope'   => function ($user_id) { return bool; },  // make/preview reports that ignore dataset scope
+ *     'unscope_requires' => function ($user_id) { return bool; }, // extra rule on top of the settings page's levels
  *   ]
  * Without the permission hooks only UserSpice master accounts get in.
  * Attachments are [['name', 'content' (raw), 'type']]. Without a mailer the
@@ -121,6 +122,10 @@ class RbReports {
             'can_build'     => $cfg['can_build'] ?? $perm($st['build_perms']),
             'can_send'      => $cfg['can_send'] ?? $perm($st['send_perms']),
             'can_unscope'   => $cfg['can_unscope'] ?? $perm($st['unscope_perms']),
+            // Extra condition ANDed onto can_unscope for everyone but master accounts,
+            // e.g. "has no warehouse restriction". Leaves the settings page in charge
+            // of the permission levels.
+            'unscope_requires' => $cfg['unscope_requires'] ?? null,
             'from_file'     => array_keys($cfg),
         ];
     }
@@ -144,13 +149,27 @@ class RbReports {
 
     public static function canBuild($user_id)   { return self::allowed('can_build', $user_id); }
     public static function canSend($user_id)    { return self::allowed('can_send', $user_id) || (self::config()['can_send'] === null && self::canBuild($user_id)); }
-    public static function canUnscope($user_id) { return self::allowed('can_unscope', $user_id); }
+    public static function canUnscope($user_id) {
+        if (!self::allowed('can_unscope', $user_id)) return false;
+        $extra = self::config()['unscope_requires'];
+        if (!is_callable($extra) || self::isMaster($user_id)) return true;
+        try {
+            return (bool) call_user_func($extra, (int) $user_id);
+        } catch (\Throwable $e) {
+            error_log('Report builder: unscope_requires check failed: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    private static function isMaster($user_id) {
+        global $master_account;
+        return is_array($master_account ?? null) && in_array((int) $user_id, array_map('intval', $master_account), true);
+    }
 
     private static function allowed($hook, $user_id) {
         $user_id = (int) $user_id;
         if (!$user_id) return false;
-        global $master_account;
-        if (is_array($master_account ?? null) && in_array($user_id, array_map('intval', $master_account), true)) return true;
+        if (self::isMaster($user_id)) return true;
         $fn = self::config()[$hook];
         if (!is_callable($fn)) return false;
         try {

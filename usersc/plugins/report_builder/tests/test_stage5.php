@@ -94,6 +94,20 @@ test('settings page values, config file precedence, permission levels', function
     eq('a@b.example', RbReports::mailSettings()['from_email'], 'unset mail keys still come from settings');
     check(RbReports::canBuild(1) && !RbReports::canBuild(2));
     eq(['brand', 'mail', 'can_build'], RbReports::config()['from_file']);
+
+    // unscope_requires: settings page picks the levels, the project adds a rule on top.
+    file_put_contents($cfg, '<?php return ["unscope_requires" => function ($u) { return $u != 2; }];');
+    RbReports::resetConfig();
+    RbReports::saveSettings(['unscope_perms' => '2,5', 'build_perms' => '2,5']);
+    check(RbReports::canUnscope(1), 'level 2, passes the extra rule');
+    check(!RbReports::canUnscope(2), 'level 5 ticked, but the extra rule says no');
+    check(RbReports::canBuild(2), 'extra rule only affects unscope');
+    $GLOBALS['master_account'] = [2];
+    check(RbReports::canUnscope(2), 'master accounts bypass the extra rule');
+    $GLOBALS['master_account'] = [];
+    file_put_contents($cfg, '<?php return ["unscope_requires" => function ($u) { throw new Exception("boom"); }];');
+    RbReports::resetConfig();
+    check(!RbReports::canUnscope(1), 'a failing extra rule fails closed');
     @unlink($cfg);
 });
 

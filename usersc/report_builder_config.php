@@ -36,13 +36,15 @@ return [
     'brand'         => 'Container Flow',
     'primary_color' => '#1e3a5f',
 
-    // Who can do what (UserSpice master accounts can always do everything).
-    // Supervisors build and send; only people without warehouse tags — who
-    // already see every warehouse — can make reports that ignore warehouses.
-    'can_build'   => function ($user_id) { return function_exists('isSupervisor') && isSupervisor($user_id); },
-    'can_send'    => function ($user_id) { return function_exists('isSupervisor') && isSupervisor($user_id); },
-    'can_unscope' => function ($user_id) {
-        return function_exists('isSupervisor') && isSupervisor($user_id)
-            && function_exists('getUserWarehouseIds') && empty(getUserWarehouseIds($user_id));
+    // Who can build / send / make "everything" reports is set on the plugin's
+    // settings page (Admin → Plugins → Report Builder → Settings), by
+    // permission level. One Container Flow rule stays in code on top of it:
+    // only people with NO warehouse tags — who already see every warehouse —
+    // can make reports that ignore warehouse restrictions, whatever level is
+    // ticked there. (Master accounts can always do everything.)
+    'unscope_requires' => function ($user_id) {
+        global $abs_us_root, $us_url_root;
+        require_once __DIR__ . '/includes/container_functions.php';
+        return empty(getUserWarehouseIds($user_id));
     },
 ];
